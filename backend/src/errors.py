@@ -1,8 +1,13 @@
+import logging
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from psycopg import OperationalError
 from psycopg_pool import PoolTimeout
+
+
+logger = logging.getLogger(__name__)
 
 
 class Problem(Exception):
@@ -21,7 +26,8 @@ async def problem_response(request: Request, error: Problem) -> JSONResponse:
     )
 
 
-async def unavailable(request: Request, _error) -> JSONResponse:
+async def unavailable(request: Request, error) -> JSONResponse:
+    logger.warning("Dependency unavailable during %s %s: %r", request.method, request.url.path, error)
     return await problem_response(request, Problem(503, "dependency_unavailable", "Storage is temporarily unavailable."))
 
 

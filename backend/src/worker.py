@@ -11,7 +11,7 @@ from psycopg_pool import PoolTimeout
 
 from src.cache import WAKE_LIST, client
 from src.database import pool
-from src.services.compute import process_one
+from src.services import compute, recompute
 
 
 heartbeat = Path("/tmp/worker-heartbeat")
@@ -41,7 +41,7 @@ def main():
     try:
         while not stop.is_set():
             try:
-                processed = process_one()
+                processed = compute.process_one() or recompute.process_one()
                 tick()
                 if not processed:
                     idle()

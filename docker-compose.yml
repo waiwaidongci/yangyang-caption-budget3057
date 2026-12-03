@@ -9,6 +9,7 @@ x-runtime: &runtime
     JWT_SECRET: ${JWT_SECRET:-}
     SEED_DEMO: ${SEED_DEMO:-false}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    DEDUCTION_AMOUNT: ${DEDUCTION_AMOUNT:-50.00}
 
 services:
   backend:

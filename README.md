@@ -17,9 +17,11 @@ curl --fail http://127.0.0.1:18232/api/workflow
 
 | 用户 | 角色权限 |
 |---|---|
-| analyst | 导入观测、提交计算、浏览并下载已发布产物 |
-| reviewer | 审核门槛、记录最终结论、读取审计、下载已发布产物 |
+| analyst | 导入观测、提交计算、浏览并下载已发布产物;登记质检员、导入字幕片段 |
+| reviewer | 审核门槛、记录最终结论、读取审计、下载已发布产物;登记仲裁结论 |
 | reader | 查看观测、运行摘要和已发布产物 |
+| inspector | 提交片段初判(通过或退修) |
+| settler | 查看待入账明细、按明细分批入账 |
 
 ## 按班次交接
 
@@ -40,6 +42,20 @@ curl --fail http://127.0.0.1:18232/api/auth/login \
 ```
 
 后续请求需提供 `Authorization: Bearer <access_token>`。读接口使用 `limit`、`offset` 分页。数据名称在同一工程内唯一，重复上传相同内容返回同一批次 ID。
+
+## 退修扣费结算
+
+每有一段字幕被判定需退修，就按定额费用（环境变量 `DEDUCTION_AMOUNT`，默认 50.00）生成一笔待入账扣款明细。结算相关接口挂在 `/api/settlement` 下。
+
+1. 分析员用 `POST /api/settlement/inspectors` 登记质检员（按名称幂等），用 `POST /api/settlement/segments` 以 `{batch, seq}` 列表导入片段（批次内序号唯一，重复导入自动跳过）。
+2. 质检员用 `PUT /api/settlement/segments/{segment_id}/judgments/{inspector_id}` 提交初判 `{"verdict":"pass|recut"}`。同一质检员对同一片段的初判不可更改，相同结论重复提交返回原记录。
+3. 系统按各质检员的可靠度（由已仲裁样本估计的误判率换算的对数几率权重）合并初判，得到当前判定；判定需退修即生成待入账扣款。审核员用 `POST /api/settlement/arbitrations` 登记仲裁，有仲裁的片段一律以仲裁为准。
+4. 晚到的仲裁记录若改变了某质检员的误判率，系统暂停其判过的未仲裁片段入账，并排队重算这些片段的合并判定；其余片段照常结算。重算由后台作业执行，完成后自动解除暂停。
+5. 结算员用 `GET /api/settlement/entries?state=pending` 查看待入账明细，用 `POST /api/settlement/batches` 携带 `{"entry_ids":[...]}` 分批入账。暂停中的明细自动跳过并在响应的 `deferred` 中列出，其余照常入账。重复请求复用 `Idempotency-Key`，重试不会重复扣费。
+6. 判定翻案（合并翻转或仲裁改判）时：待入账旧单立即撤回，已入账原单保留，系统按最新判定对应的应扣额与累计实扣的差额生成补差明细（正数补扣、负数退回）。
+7. 入账与暂停并发时按先生效的算：已入账的不再撤回，改由重算后的补差修正；先暂停的明细则跳过入账，待重算结束后再结算。
+
+`GET /api/settlement/segments/{id}` 查看片段的判定、初判、仲裁与全部明细；`GET /api/settlement/batches/{id}` 查看入账批次。误判率、样本数随 `GET /api/settlement/inspectors` 返回。
 
 ## 观测与算法
 

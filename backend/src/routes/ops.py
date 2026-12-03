@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from src.cache import client
+from src.config import settings
 from src.database import pool
 from src.domain import contract, decision
 from src.enums import Role
@@ -30,6 +31,7 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE,
+        "settlement": {"resource": "/api/settlement", "deduction_amount": str(settings.deduction_amount)},
     }
 
 
